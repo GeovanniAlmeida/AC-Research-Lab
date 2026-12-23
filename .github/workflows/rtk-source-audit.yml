@@ -1,0 +1,34 @@
+name: RTK source inventory
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/rtk-source-audit.yml']
+permissions: {}
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inspect upstream source without running it
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          git -c core.hooksPath=/dev/null clone --depth 1 --no-checkout https://github.com/rtk-ai/rtk.git "$d/rtk"
+          cd "$d/rtk"
+          git rev-parse HEAD
+          git show HEAD:Cargo.toml > "$d/manifest.toml"
+          git show HEAD:Cargo.lock > "$d/lock.toml"
+          sha256sum "$d/manifest.toml" "$d/lock.toml"
+          python3 -I - "$d" <<'PY'
+          import sys, pathlib, tomllib
+          d=pathlib.Path(sys.argv[1])
+          m=tomllib.loads((d/'manifest.toml').read_text())
+          lock=tomllib.loads((d/'lock.toml').read_text())
+          print('Version:',m['package']['version'])
+          print('Features:',m.get('features'))
+          print('Lockfile packages (all features):',len(lock['package']))
+          for p in lock['package']:
+              print(p['name'],p['version'],p.get('source','workspace'))
+          PY
+          git ls-tree -r --name-only HEAD | grep -Ei '(^|/)(license|copying|notice)([./_-]|$)' || true
