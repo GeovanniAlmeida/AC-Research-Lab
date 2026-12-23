@@ -1,0 +1,54 @@
+{
+  "recovery01": {
+    "expected": 3,
+    "files": {
+      "recovery.py": "3874d69fff86862aabc4a47c7b3b63b9586381d9",
+      "test_recovery.py": "66c462d85d1fd93ad89917fe0e99df8192b399d5"
+    }
+  },
+  "recovery02": {
+    "expected": 4,
+    "files": {
+      "recovery.py": "75117e0878886e36b31de681793a02f27f0deaf1",
+      "test_recovery.py": "3b4600aaf10cf8a2a71dfbf889c4afb9343c4a36"
+    }
+  },
+  "recovery03": {
+    "expected": 6,
+    "files": {
+      "recovery.py": "3bdee856d1d4adbfee7ce9aa5f09a014acb718e4",
+      "test_recovery.py": "8cfa1dde42bd2046a8480ca99ed99d1d5cdfb2f5"
+    }
+  },
+  "recovery04": {
+    "expected": 7,
+    "files": {
+      "recovery.py": "2e3f509ea285c18adc1a3c0e12ac75ffceef3cc3",
+      "test_recovery.py": "f66d7b6cf76e00de38a9ab64ed75d403bc5da762"
+    }
+  },
+  "recovery05": {
+    "expected": 8,
+    "files": {
+      "recovery.py": "6dd897a42e02808d003b7deb1d9bd065fa7802c5",
+      "test_recovery.py": "57e11f1ae9476660e1234c48c535ec5568adf1b4"
+    }
+  },
+  "recovery06": {
+    "expected": 5,
+    "files": {
+      "receiver.py": "19b82090538d636f07302f2653f2ed387fae3c3f",
+      "test_receiver.py": "755aeca23660b2fe7bba6a883756273615b81992"
+    }
+  },
+  "recovery07": {
+    "expected": 7,
+    "files": {
+      "bridge.py": "47c4cd973e5665c19177aaae566b231e4a40228a",
+      "bridge_fixed.py": "a431e9c4f6b271dffb568d36c2e7cff5a9d85fad",
+      "test_bridge.py": "df44530ec539c30302c6495b74367748973d3ff9",
+      "test_payload_contract.py": "add963579a1e59ec7d8db7f49c9e393175ee2dfa",
+      "test_fixed.py": "01bafdf7af39bf513c9fc7e73b110c848f40e90b"
+    }
+  }
+}
