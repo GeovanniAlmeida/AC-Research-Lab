@@ -1,0 +1,12 @@
+Linux; Python 3.13.5; SQLite 3.46.1
+Commands: git hash-object receiver.py test_receiver.py; python -m unittest -v
+19b82090538d636f07302f2653f2ed387fae3c3f
+755aeca23660b2fe7bba6a883756273615b81992
+test_concurrency (test_receiver.Tests.test_concurrency) ... ok
+test_conflict (test_receiver.Tests.test_conflict) ... ok
+test_crash_after_commit (test_receiver.Tests.test_crash_after_commit) ... ok
+test_duplicate (test_receiver.Tests.test_duplicate) ... ok
+test_invalid (test_receiver.Tests.test_invalid) ... ok
+Ran 5 tests in 0.737s
+OK
+Receiver hash independently matched GitHub fetch. Synthetic SQLite effects only; no external API, integrated coordinator or previous-version regression tested in this run.
