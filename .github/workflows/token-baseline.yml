@@ -34,6 +34,7 @@ jobs:
           echo 'Corrupted wheel rejected by hash validation'
           /tmp/token-lab/bin/pip check
           /tmp/token-lab/bin/python experiments/token_lab/license_inventory.py
+          /tmp/token-lab/bin/python experiments/token_lab/license_gate.py
           /tmp/token-lab/bin/python experiments/token_lab/baseline.py
           /tmp/token-lab/bin/python experiments/token_lab/regression.py
           PYTHONPATH=experiments/token_lab /tmp/token-lab/bin/python experiments/token_lab/offline.py
