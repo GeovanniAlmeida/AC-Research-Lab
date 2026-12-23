@@ -3,7 +3,7 @@ import hashlib
 import importlib.metadata as md
 import json
 from pathlib import Path
-import sys
+import argparse
 from copy import deepcopy
 
 POLICY = Path(__file__).with_name("license-policy.json")
@@ -52,9 +52,12 @@ def load_policy(path):
     return json.loads(raw)
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--commercial', action='store_true')
+    args = parser.parse_args()
     policy = load_policy(POLICY)
     observed = inventory()
-    validate(policy, observed)
+    validate(policy, observed, commercial=args.commercial)
     for kind in ("unknown", "version", "hash", "missing", "commercial"):
         bad = deepcopy(observed)
         name = "tiktoken"
