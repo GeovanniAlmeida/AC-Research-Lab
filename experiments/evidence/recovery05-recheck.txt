@@ -1,0 +1,15 @@
+Python 3.13.5; Linux
+Command: git hash-object recovery.py test_recovery.py && python -m unittest -v
+6dd897a42e02808d003b7deb1d9bd065fa7802c5
+57e11f1ae9476660e1234c48c535ec5568adf1b4
+test_backup_restore (test_recovery.Tests.test_backup_restore) ... ok
+test_clock_rollback (test_recovery.Tests.test_clock_rollback) ... ok
+test_concurrency (test_recovery.Tests.test_concurrency) ... ok
+test_expired_renew (test_recovery.Tests.test_expired_renew) ... ok
+test_expiry (test_recovery.Tests.test_expiry) ... ok
+test_invalid (test_recovery.Tests.test_invalid) ... ok
+test_renew (test_recovery.Tests.test_renew) ... ok
+test_restart (test_recovery.Tests.test_restart) ... ok
+Ran 8 tests in 0.719s
+OK
+Exit code 0. Isolated recovery05 only.
