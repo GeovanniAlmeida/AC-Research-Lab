@@ -24,5 +24,5 @@ Cost constraint: no additional paid resources; public standard runner only. No r
 - Exact main workflow blob restored: 94d2dba7a04916416b91091f612d6363d60234f1.
 - Rollback regression passed: https://github.com/GeovanniAlmeida/AC-Research-Lab/actions/runs/51456107776
 - Exact candidate workflow blob reapplied: fbb8243fdfcf8e5e88ca822ccda7601a20726200.
-- Reapplication regression pending: https://github.com/GeovanniAlmeida/AC-Research-Lab/actions/runs/51456264624
+- Reapplication regression verified successful: https://github.com/GeovanniAlmeida/AC-Research-Lab/actions/runs/51456264624
 - Main remains unchanged by this experiment. Rollback scope is workflow only, not application data recovery.
