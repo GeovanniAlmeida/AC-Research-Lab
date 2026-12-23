@@ -1,0 +1,37 @@
+name: AC Technology Watch v2
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/technology-watch-v2.yml']
+permissions: {}
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Bounded discovery with relevance filters
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I - <<'PY'
+          import os,json,urllib.request,urllib.parse,urllib.error,time
+          queries=['"token compression" in:description,readme stars:>=10 archived:false','"prompt compression" in:description,readme stars:>=10 archived:false','"agent skills" in:description stars:>=10 archived:false','sandbox isolation in:description stars:>=10 archived:false','"supply chain" audit in:description stars:>=10 archived:false']
+          seen=set(); completed=0
+          for q in queries:
+              url='https://api.github.com/search/repositories?'+urllib.parse.urlencode({'q':q,'sort':'updated','per_page':5})
+              req=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'AC-Research-Lab'})
+              try:
+                  with urllib.request.urlopen(req,timeout=15) as r:
+                      data=json.load(r); remaining=r.headers.get('X-RateLimit-Remaining')
+              except urllib.error.HTTPError as e:
+                  print('BLOCKED',e.code,'remaining',e.headers.get('X-RateLimit-Remaining'),'retry-after',e.headers.get('Retry-After')); break
+              if data.get('incomplete_results'): print('INCOMPLETE',q); break
+              completed+=1
+              for x in data['items']:
+                  if x['id'] in seen: continue
+                  seen.add(x['id']); print(json.dumps({'query':q,'name':x['full_name'],'url':x['html_url'],'license':(x.get('license') or {}).get('spdx_id'),'description':x.get('description'),'stars':x['stargazers_count']},ensure_ascii=True))
+              if remaining=='0': break
+              time.sleep(2)
+          print('Completed',completed,'of',len(queries),'unique',len(seen))
+          if completed!=len(queries): raise SystemExit(1)
+          PY
