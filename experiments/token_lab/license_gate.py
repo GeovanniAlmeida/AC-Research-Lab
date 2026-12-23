@@ -7,6 +7,7 @@ import sys
 from copy import deepcopy
 
 POLICY = Path(__file__).with_name("license-policy.json")
+POLICY_BLOB_SHA = "e04fe74b635325047b2145500b9ba0a57f696bd5"  # local pin, not independent authentication
 EXPECTED = {"tiktoken", "regex", "requests", "charset-normalizer", "idna", "urllib3", "certifi"}
 
 def validate(policy, observed, commercial=False):
@@ -45,7 +46,11 @@ def inventory():
     return result
 
 def load_policy(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_bytes()
+    blob = b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
+    if hashlib.sha1(blob).hexdigest() != POLICY_BLOB_SHA:
+        raise ValueError("Policy blob mismatch")
+    return json.loads(raw)
 
 def main():
     policy = load_policy(POLICY)
@@ -68,13 +73,15 @@ def main():
     from tempfile import TemporaryDirectory
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "policy.json"
-        for kind in ("absent", "corrupt", "invalid_schema"):
+        for kind in ("absent", "corrupt", "invalid_schema", "valid_but_changed"):
             if kind == "corrupt":
                 path.write_text("{", encoding="utf-8")
             if kind == "invalid_schema":
                 invalid = deepcopy(policy)
                 invalid["schema"] = 999
                 path.write_text(json.dumps(invalid), encoding="utf-8")
+            if kind == "valid_but_changed":
+                path.write_text(json.dumps(policy, separators=(",", ":")), encoding="utf-8")
             try:
                 validate(load_policy(path), observed)
             except (OSError, ValueError, KeyError, TypeError):
