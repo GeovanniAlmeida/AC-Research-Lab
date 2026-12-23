@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "commercial_release": "blocked",
+  "evidence_run": 51454583608,
+  "packages": [
+    {
+      "name": "tiktoken",
+      "version": "0.9.0",
+      "expression": null,
+      "files": [
+        {
+          "path": "tiktoken-0.9.0.dist-info/LICENSE",
+          "sha256": "418cb499b436128d653d79941333a5437b7be2ea9213dcc2f04d15d5d2c51d86"
+        }
+      ],
+      "commercial_approved": false
+    },
+    {
+      "name": "regex",
+      "version": "2026.12.19",
+      "expression": "Apache-2.0 AND CNRI-Python",
+      "files": [
+        {
+          "path": "regex-2026.12.19.dist-info/licenses/LICENSE.txt",
+          "sha256": "bff55ef4cdcc8c14ce259f8e8ab60e264418440d6335f4dc138273fbd506144d"
+        }
+      ],
+      "commercial_approved": false
+    },
+    {
+      "name": "requests",
+      "version": "2.34.2",
+      "expression": null,
+      "files": [
+        {
+          "path": "requests-2.34.2.dist-info/licenses/LICENSE",
+          "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b"
+        },
+        {
+          "path": "requests-2.34.2.dist-info/licenses/NOTICE",
+          "sha256": "f5110972dedad2b4e9d314518daf3b7d72d6e02e499acd802181de6f74571dcc"
+        }
+      ],
+      "commercial_approved": false
+    },
+    {
+      "name": "charset-normalizer",
+      "version": "3.5.3",
+      "expression": null,
+      "files": [
+        {
+          "path": "charset_normalizer-3.5.3.dist-info/licenses/LICENSE",
+          "sha256": "6d0d41bfe170ac6c7dc248c9a63e254d0fb45a60d50a8257d0af92c6e249b887"
+        }
+      ],
+      "commercial_approved": false
+    },
+    {
+      "name": "idna",
+      "version": "3.22",
+      "expression": "BSD-3-Clause",
+      "files": [
+        {
+          "path": "idna-3.22.dist-info/licenses/LICENSE.md",
+          "sha256": "1a9a4f0e3d479a27240ddd59a9137a66ab4a0f9dfdc8ca6188cc0bfd85187f04"
+        }
+      ],
+      "commercial_approved": false
+    },
+    {
+      "name": "urllib3",
+      "version": "2.8.1",
+      "expression": "MIT",
+      "files": [
+        {
+          "path": "urllib3-2.8.1.dist-info/licenses/LICENSE.txt",
+          "sha256": "130e3a64d5fdd5d096a752694634a7d9df284469de86e5732100268041e3d686"
+        }
+      ],
+      "commercial_approved": false
+    },
+    {
+      "name": "certifi",
+      "version": "2026.11.20",
+      "expression": null,
+      "files": [
+        {
+          "path": "certifi-2026.11.20.dist-info/licenses/LICENSE",
+          "sha256": "e93716da6b9c0d5a4a1df60fe695b370f0695603d21f6f83f053e42cfc10caf7"
+        }
+      ],
+      "commercial_approved": false
+    }
+  ]
+}
