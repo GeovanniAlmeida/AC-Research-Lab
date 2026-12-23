@@ -7,7 +7,7 @@ import sys
 from copy import deepcopy
 
 POLICY = Path(__file__).with_name("license-policy.json")
-POLICY_BLOB_SHA = "e04fe74b635325047b2145500b9ba0a57f696bd5"  # local pin, not independent authentication
+POLICY_SHA256 = "2c4728c1fcd99fd3a6c88c5bd00ec6f6851bdb40f7891c6c767e0958b9ff0f70"  # local pin, not independent authentication
 EXPECTED = {"tiktoken", "regex", "requests", "charset-normalizer", "idna", "urllib3", "certifi"}
 
 def validate(policy, observed, commercial=False):
@@ -47,9 +47,8 @@ def inventory():
 
 def load_policy(path):
     raw = path.read_bytes()
-    blob = b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
-    if hashlib.sha1(blob).hexdigest() != POLICY_BLOB_SHA:
-        raise ValueError("Policy blob mismatch")
+    if hashlib.sha256(raw).hexdigest() != POLICY_SHA256:
+        raise ValueError("Policy SHA-256 mismatch")
     return json.loads(raw)
 
 def main():
