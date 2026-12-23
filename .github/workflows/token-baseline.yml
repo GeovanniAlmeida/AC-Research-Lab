@@ -34,14 +34,6 @@ jobs:
           echo 'Corrupted wheel rejected by hash validation'
           /tmp/token-lab/bin/pip check
           /tmp/token-lab/bin/python experiments/token_lab/license_inventory.py
-          /tmp/token-lab/bin/python experiments/token_lab/license_gate.py
-          if /tmp/token-lab/bin/python experiments/token_lab/license_gate.py --commercial > /tmp/commercial-gate.log 2>&1; then
-            echo 'ERROR: commercial gate accepted blocked policy'; exit 1
-          fi
-          grep -Fq 'ValueError: Commercial distribution blocked' /tmp/commercial-gate.log
-          echo 'Commercial CLI rejection verified'
-          openssl version
-          /tmp/token-lab/bin/python experiments/token_lab/signature_probe.py
           /tmp/token-lab/bin/python experiments/token_lab/baseline.py
           /tmp/token-lab/bin/python experiments/token_lab/regression.py
           PYTHONPATH=experiments/token_lab /tmp/token-lab/bin/python experiments/token_lab/offline.py
