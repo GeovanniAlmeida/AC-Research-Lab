@@ -35,6 +35,8 @@ jobs:
           /tmp/token-lab/bin/pip check
           /tmp/token-lab/bin/python experiments/token_lab/license_inventory.py
           /tmp/token-lab/bin/python experiments/token_lab/license_gate.py
+          openssl version
+          /tmp/token-lab/bin/python experiments/token_lab/signature_probe.py
           /tmp/token-lab/bin/python experiments/token_lab/baseline.py
           /tmp/token-lab/bin/python experiments/token_lab/regression.py
           PYTHONPATH=experiments/token_lab /tmp/token-lab/bin/python experiments/token_lab/offline.py
