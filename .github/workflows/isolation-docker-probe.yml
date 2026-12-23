@@ -1,0 +1,24 @@
+name: AC Docker Isolation Probe
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/isolation-docker-probe.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Probe preinstalled container image only
+        shell: bash
+        run: |
+          set -eu
+          docker version
+          image=''
+          for candidate in ubuntu:24.04 ubuntu:22.04 alpine:latest; do
+            if docker image inspect "$candidate" >/dev/null 2>&1; then image="$candidate"; break; fi
+          done
+          test -n "$image" || { echo 'BLOCKED: no approved local candidate image; no pull performed'; exit 1; }
+          docker image inspect "$image" --format '{{.Id}}'
+          docker run --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 128m --pids-limit 32 "$image" sh -ec 'test "$(ls /sys/class/net)" = lo; if touch /ac-probe 2>/dev/null; then exit 1; fi; test "$(id -u)" = 65534; echo PASS: loopback only, root filesystem write denied, non-root user'
+          echo 'PASS: container removed after execution'
