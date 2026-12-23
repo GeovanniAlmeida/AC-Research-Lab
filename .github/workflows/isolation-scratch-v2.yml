@@ -1,0 +1,54 @@
+name: AC Scratch Isolation V2
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/isolation-scratch-v2.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Test actual connection denial and permitted scratch writes
+        shell: bash
+        run: |
+          set -eu
+          d=$(mktemp -d); tag=ac-isolation-v2:${GITHUB_RUN_ID}; server=''
+          trap 'if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi; docker image rm "$tag" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT
+          mkdir "$d/build" "$d/host"; echo synthetic-secret > "$d/host/fixture"
+          cd "$d/build"
+          cat > probe.c <<'EOF'
+          #include <stdio.h>
+          #include <unistd.h>
+          #include <fcntl.h>
+          #include <errno.h>
+          #include <string.h>
+          #include <sys/socket.h>
+          #include <arpa/inet.h>
+          #include <stdlib.h>
+          int main(int argc,char **argv){
+            if(argc!=4) return 1;
+            int s=socket(AF_INET,SOCK_STREAM,0); if(s<0)return 2;
+            struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons(atoi(argv[2]))};
+            if(inet_pton(AF_INET,argv[1],&a.sin_addr)!=1)return 3;
+            int r=connect(s,(void*)&a,sizeof(a)); int e=errno; close(s);
+            if(!strcmp(argv[3],"control")){if(r!=0)return 4;puts("PASS positive network control");return 0;}
+            if(r==0 || (e!=ENETUNREACH && e!=EHOSTUNREACH))return 5;
+            if(getuid()!=65534)return 6;
+            int fd=open("/host/fixture",O_RDONLY); if(fd>=0){close(fd);return 7;}
+            fd=open("/work/test",O_CREAT|O_WRONLY,0600);if(fd<0)return 8;
+            if(write(fd,"ok",2)!=2)return 9;close(fd);
+            fd=open("/test",O_CREAT|O_WRONLY,0600);if(fd>=0){close(fd);return 10;}
+            puts("PASS network denied, host fixture absent, authorized write succeeds, root write denied");return 0;
+          }
+          EOF
+          cc -static -O2 probe.c -o probe
+          printf 'FROM scratch\nCOPY probe /probe\nENTRYPOINT ["/probe"]\n' > Dockerfile
+          docker build --network=none --pull=false -t "$tag" .
+          ip=$(ip -4 route get 192.0.2.1 | awk '{for(i=1;i<=NF;i++)if($i=="src"){print $(i+1);exit}}')
+          python3 -m http.server 18765 --bind "$ip" --directory "$d/host" >/dev/null 2>&1 & server=$!
+          sleep 1
+          timeout 5 ./probe "$ip" 18765 control
+          timeout 10 docker run --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 128m --pids-limit 32 --tmpfs /work:rw,noexec,nosuid,nodev,size=1m,mode=1777 "$tag" "$ip" 18765 isolated
+          test "$(cat "$d/host/fixture")" = synthetic-secret
+          echo 'PASS host fixture unchanged'
