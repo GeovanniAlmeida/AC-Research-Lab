@@ -1,0 +1,44 @@
+name: AC Memory Diagnostic
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/isolation-memory-diagnostic.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Controlled memory pressure with diagnostic evidence
+        shell: bash
+        run: |
+          set -eu
+          d=$(mktemp -d); tag=ac-memory:${GITHUB_RUN_ID}; name=ac-memory-${GITHUB_RUN_ID}
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true; docker image rm "$tag" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT
+          cd "$d"
+          cat > probe.c <<'EOF'
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          int main(int argc,char **argv){
+            if(argc!=2)return 1;
+            size_t bytes=!strcmp(argv[1],"control")?4*1024*1024:96*1024*1024;
+            printf("Request bytes: %zu\n",bytes);fflush(stdout);
+            volatile unsigned char *p=malloc(bytes);if(!p){perror("malloc");return 2;}
+            for(size_t i=0;i<bytes;i+=4096)p[i]=1;
+            puts("Memory touched successfully");return 0;
+          }
+          EOF
+          cc -static -O2 -Wall -Wextra -Werror probe.c -o probe
+          printf 'FROM scratch\nCOPY probe /probe\nENTRYPOINT ["/probe"]\n' > Dockerfile
+          docker build --network=none --pull=false -t "$tag" .
+          opts=(--pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 32m --memory-swap 32m --pids-limit 8)
+          docker run --rm "${opts[@]}" "$tag" control
+          rc=0; docker run --name "$name" "${opts[@]}" "$tag" pressure || rc=$?
+          echo "Docker exit: $rc"
+          docker inspect --format 'OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}} Error={{.State.Error}} Memory={{.HostConfig.Memory}} Swap={{.HostConfig.MemorySwap}}' "$name"
+          oom=$(docker inspect --format '{{.State.OOMKilled}}' "$name")
+          docker rm "$name"
+          docker run --rm "${opts[@]}" "$tag" control
+          test "$rc" = 137 && test "$oom" = true
+          echo 'PASS memory enforcement and fresh execution'
