@@ -19,7 +19,10 @@ jobs:
       - name: Install and run
         run: |
           python3 -m venv /tmp/token-lab
-          /tmp/token-lab/bin/pip install --no-cache-dir --only-binary=:all: -r experiments/token_lab/requirements.txt
+          mkdir -p /tmp/token-wheels
+          /tmp/token-lab/bin/pip download --only-binary=:all: --dest /tmp/token-wheels -r experiments/token_lab/requirements.txt
+          (cd /tmp/token-wheels && sha256sum *.whl | tee /tmp/token-wheel-sha256.txt && sha256sum -c /tmp/token-wheel-sha256.txt)
+          /tmp/token-lab/bin/pip install --no-index --find-links=/tmp/token-wheels -r experiments/token_lab/requirements.txt
           /tmp/token-lab/bin/pip check
           /tmp/token-lab/bin/python experiments/token_lab/baseline.py
           /tmp/token-lab/bin/python experiments/token_lab/regression.py
