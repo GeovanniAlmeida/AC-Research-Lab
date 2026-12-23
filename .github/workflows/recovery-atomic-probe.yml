@@ -1,0 +1,49 @@
+name: AC Atomic Recovery Probe
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/recovery-atomic-probe.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Synthetic SQLite crash recovery
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import sqlite3,tempfile,subprocess,sys,pathlib
+          worker='''import sqlite3,sys,os
+          db,mode=sys.argv[1:]
+          c=sqlite3.connect(db)
+          c.execute('PRAGMA synchronous=FULL')
+          c.execute('BEGIN IMMEDIATE')
+          c.execute('INSERT OR IGNORE INTO events VALUES (?,?)',('job-1',7))
+          if mode=='before': os._exit(91)
+          c.commit()
+          if mode=='after': os._exit(92)
+          c.close()
+          '''
+          with tempfile.TemporaryDirectory() as d:
+              db=str(pathlib.Path(d)/'state.db')
+              with sqlite3.connect(db) as c:
+                  c.execute('PRAGMA journal_mode=WAL')
+                  c.execute('CREATE TABLE events(id TEXT PRIMARY KEY, value INTEGER NOT NULL)')
+                  c.execute('INSERT INTO events VALUES (?,?)',('baseline',11))
+              def run(mode,code):
+                  p=subprocess.run([sys.executable,'-I','-c',worker,db,mode],timeout=10)
+                  assert p.returncode==code,(mode,p.returncode)
+              def check(expected):
+                  with sqlite3.connect(db) as c:
+                      assert c.execute('PRAGMA integrity_check').fetchone()==('ok',)
+                      assert c.execute('SELECT * FROM events ORDER BY id').fetchall()==expected
+              run('before',91);check([('baseline',11)])
+              print('PASS uncommitted work rolled back; baseline preserved')
+              run('after',92);check([('baseline',11),('job-1',7)])
+              print('PASS committed work survives abrupt exit')
+              for _ in range(3):run('replay',0)
+              check([('baseline',11),('job-1',7)])
+              print('PASS three replays without duplicate records; integrity ok')
+          PY
