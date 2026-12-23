@@ -4,7 +4,6 @@ import importlib.metadata as md
 import json
 from pathlib import Path
 import sys
-import unittest
 from copy import deepcopy
 
 POLICY = Path(__file__).with_name("license-policy.json")
@@ -45,8 +44,11 @@ def inventory():
         result[name] = (d.version, d.metadata.get("License-Expression"), files)
     return result
 
+def load_policy(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
 def main():
-    policy = json.loads(POLICY.read_text(encoding="utf-8"))
+    policy = load_policy(POLICY)
     observed = inventory()
     validate(policy, observed)
     for kind in ("unknown", "version", "hash", "missing", "commercial"):
@@ -63,6 +65,22 @@ def main():
             print("Rejected:", kind)
         else:
             raise RuntimeError("Unexpected acceptance: " + kind)
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "policy.json"
+        for kind in ("absent", "corrupt", "invalid_schema"):
+            if kind == "corrupt":
+                path.write_text("{", encoding="utf-8")
+            if kind == "invalid_schema":
+                invalid = deepcopy(policy)
+                invalid["schema"] = 999
+                path.write_text(json.dumps(invalid), encoding="utf-8")
+            try:
+                validate(load_policy(path), observed)
+            except (OSError, ValueError, KeyError, TypeError):
+                print("Rejected policy:", kind)
+            else:
+                raise RuntimeError("Unexpected policy acceptance: " + kind)
     print("Experimental license gate passed; commercial distribution blocked")
 
 if __name__ == "__main__":
