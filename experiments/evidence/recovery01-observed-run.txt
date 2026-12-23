@@ -1,0 +1,15 @@
+Environment: Linux, Python 3.13.5
+Commands: git hash-object recovery.py test_recovery.py; python -m unittest -v
+Exit code: 0
+Observed output:
+3874d69fff86862aabc4a47c7b3b63b9586381d9
+66c462d85d1fd93ad89917fe0e99df8192b399d5
+test_abrupt_exit (test_recovery.Tests.test_abrupt_exit) ... ok
+test_duplicate (test_recovery.Tests.test_duplicate) ... ok
+test_restart (test_recovery.Tests.test_restart) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.775s
+
+OK
+Scope: recovery01 only; not independent audit or integrated release.
