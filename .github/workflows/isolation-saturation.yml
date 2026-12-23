@@ -1,0 +1,53 @@
+name: AC Isolation Saturation
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/isolation-saturation.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Bounded saturation and fresh execution
+        shell: bash
+        run: |
+          set -eu
+          d=$(mktemp -d); tag=ac-saturation:${GITHUB_RUN_ID}; name=ac-oom-${GITHUB_RUN_ID}
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true; docker image rm "$tag" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT
+          cd "$d"
+          cat > probe.c <<'EOF'
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <unistd.h>
+          #include <errno.h>
+          #include <string.h>
+          #include <signal.h>
+          #include <sys/wait.h>
+          int main(int argc,char **argv){
+            if(argc!=2)return 1;
+            if(!strcmp(argv[1],"memory")){
+              volatile unsigned char *p=malloc(96*1024*1024);if(!p)return 2;
+              for(size_t i=0;i<96*1024*1024;i+=4096)p[i]=1;
+              return 3;
+            }
+            if(!strcmp(argv[1],"process")){
+              pid_t children[20];int n=0,blocked=0;
+              for(int i=0;i<20;i++){pid_t p=fork();if(p==0){sleep(5);_exit(0);}if(p<0){blocked=errno==EAGAIN;break;}children[n++]=p;}
+              for(int i=0;i<n;i++){kill(children[i],SIGTERM);waitpid(children[i],0,0);}
+              printf("Children created: %d; blocked: %d\n",n,blocked);return !(blocked&&n==7);
+            }
+            if(!strcmp(argv[1],"health")){puts("PASS fresh execution");return 0;}return 4;
+          }
+          EOF
+          cc -static -O2 probe.c -o probe
+          printf 'FROM scratch\nCOPY probe /probe\nENTRYPOINT ["/probe"]\n' > Dockerfile
+          docker build --network=none --pull=false -t "$tag" .
+          opts=(--pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 32m --memory-swap 32m --pids-limit 8)
+          docker run --rm "${opts[@]}" "$tag" process
+          rc=0; docker run --name "$name" "${opts[@]}" "$tag" memory || rc=$?
+          test "$rc" = 137
+          test "$(docker inspect --format '{{.State.OOMKilled}}' "$name")" = true
+          echo 'PASS memory limit enforced by OOM termination'
+          docker rm "$name"
+          docker run --rm "${opts[@]}" "$tag" health
