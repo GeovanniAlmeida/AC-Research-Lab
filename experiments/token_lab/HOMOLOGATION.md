@@ -5,10 +5,10 @@ Scope: synthetic Linux CI only. No production approval.
 ## Verified evidence
 - SHA-256 policy pin and nine negative cases: https://github.com/GeovanniAlmeida/AC-Research-Lab/actions/runs/51455369979
 - Ed25519 synthetic signing, rejection, revocation and rotation; offline tokenizer regression: https://github.com/GeovanniAlmeida/AC-Research-Lab/actions/runs/51455661197
-- Commercial CLI rejection: pending verification of https://github.com/GeovanniAlmeida/AC-Research-Lab/actions/runs/51455839534
+- Commercial CLI rejection and offline regression: verified successful in https://github.com/GeovanniAlmeida/AC-Research-Lab/actions/runs/51455839534
 
 ## Remaining release gates
-- Verify commercial CLI exit and diagnostic; repeat regression.
+- Commercial CLI exit, diagnostic and regression verified in run 30; repeat after integration.
 - Test reversible integration into main before promotion; preserve previous revision.
 - Review complete license texts and notices, especially regex and certifi.
 - Integrate gate into actual packaging before claiming commercial enforcement.
