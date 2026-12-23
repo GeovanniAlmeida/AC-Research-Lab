@@ -1,0 +1,43 @@
+name: AC Backup Recovery Probe
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/recovery-backup-probe.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Restore synthetic database after simulated loss
+        run: |
+          python3 -I - <<'PY'
+          import sqlite3,tempfile,pathlib,hashlib,shutil,contextlib
+          with tempfile.TemporaryDirectory() as d:
+              root=pathlib.Path(d); live=root/'live.db'; backup=root/'backup.db'; restored=root/'restored.db'; corrupt=root/'corrupt.db'
+              expected=[(i,f'synthetic-{i}') for i in range(100)]
+              with contextlib.closing(sqlite3.connect(live)) as c:
+                  c.execute('CREATE TABLE records(id INTEGER PRIMARY KEY, value TEXT)');c.executemany('INSERT INTO records VALUES (?,?)',expected);c.commit()
+                  with contextlib.closing(sqlite3.connect(backup)) as b:c.backup(b)
+              def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+              trusted=digest(backup)
+              def restore(source,target):
+                  if digest(source)!=trusted:raise ValueError('backup hash mismatch')
+                  with contextlib.closing(sqlite3.connect(source.as_uri()+'?mode=ro',uri=True)) as c:
+                      assert c.execute('PRAGMA integrity_check').fetchone()==('ok',)
+                      assert c.execute('SELECT * FROM records ORDER BY id').fetchall()==expected
+                  shutil.copyfile(source,target)
+              shutil.copyfile(backup,corrupt)
+              with corrupt.open('r+b') as f:f.seek(0);f.write(b'CORRUPTED')
+              try:restore(corrupt,restored)
+              except ValueError:pass
+              else:raise AssertionError('corruption accepted')
+              assert not restored.exists();print('PASS corrupted backup rejected before restoration')
+              live.unlink();assert not live.exists()
+              restore(backup,restored)
+              with contextlib.closing(sqlite3.connect(restored)) as c:
+                  assert c.execute('PRAGMA integrity_check').fetchone()==('ok',)
+                  assert c.execute('SELECT * FROM records ORDER BY id').fetchall()==expected
+              assert digest(backup)==trusted
+              print('PASS 100/100 synthetic records restored after simulated database loss; backup unchanged')
+          PY
