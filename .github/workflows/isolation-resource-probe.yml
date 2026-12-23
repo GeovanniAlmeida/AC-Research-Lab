@@ -1,0 +1,50 @@
+name: AC Isolation Resource Probe
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/isolation-resource-probe.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify effective restrictions
+        shell: bash
+        run: |
+          set -eu
+          d=$(mktemp -d); tag=ac-resource:${GITHUB_RUN_ID}
+          trap 'docker image rm "$tag" >/dev/null 2>&1 || true; rm -rf "$d"' EXIT
+          cd "$d"
+          cat > probe.c <<'EOF'
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include <unistd.h>
+          #include <fcntl.h>
+          #include <errno.h>
+          int main(void){
+            FILE *f=fopen("/proc/self/status","r"); if(!f)return 1;
+            char b[512]; int cap=0,nnp=0,sec=0;
+            while(fgets(b,sizeof b,f)){
+              if(!strncmp(b,"CapEff:",7))cap=strtoull(b+7,0,16)==0;
+              if(!strncmp(b,"NoNewPrivs:",11))nnp=atoi(b+11)==1;
+              if(!strncmp(b,"Seccomp:",8))sec=atoi(b+8)==2;
+            } fclose(f); if(!cap||!nnp||!sec)return 2;
+            puts("PASS effective capabilities zero, no-new-privileges, seccomp filter");
+            f=fopen("/sys/fs/cgroup/memory.max","r");if(!f)return 3;
+            unsigned long long m=0; if(fscanf(f,"%llu",&m)!=1||m!=134217728)return 4;fclose(f);
+            f=fopen("/sys/fs/cgroup/pids.max","r");if(!f)return 5;int p=0;if(fscanf(f,"%d",&p)!=1||p!=32)return 6;fclose(f);
+            puts("PASS cgroup configured limits visible");
+            int fd=open("/work/fill",O_CREAT|O_WRONLY,0600);if(fd<0)return 7;
+            char data[4096]={0};size_t total=0;int full=0;
+            while(total<2097152){ssize_t n=write(fd,data,sizeof data);if(n<0){full=errno==ENOSPC;break;}if(n==0)break;total+=n;}
+            close(fd);printf("Scratch bytes written: %zu\n",total);if(!full||total>1048576||total==0)return 8;
+            if(unlink("/work/fill"))return 9;
+            puts("PASS bounded scratch storage and cleanup");return 0;
+          }
+          EOF
+          cc -static -O2 -Wall -Wextra -Werror probe.c -o probe
+          printf 'FROM scratch\nCOPY probe /probe\nENTRYPOINT ["/probe"]\n' > Dockerfile
+          docker build --network=none --pull=false -t "$tag" .
+          docker run --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 128m --pids-limit 32 --tmpfs /work:rw,noexec,nosuid,nodev,size=1m,mode=1777 "$tag"
