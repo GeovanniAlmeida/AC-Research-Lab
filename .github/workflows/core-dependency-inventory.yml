@@ -1,0 +1,28 @@
+name: AC Core Dependency Inventory
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/core-dependency-inventory.yml']
+permissions: {}
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Record installed versions and local license evidence
+        shell: bash
+        run: |
+          set -eu
+          python3 -I -c 'import sys,sqlite3; print(sys.version); print("SQLite",sqlite3.sqlite_version)'
+          cc --version | head -n 1
+          docker version
+          uname -r
+          for p in python3 libsqlite3-0 gcc libc6 docker-ce docker.io containerd.io containerd runc; do
+            if dpkg-query -W -f='${Package} ${Version}\n' "$p" 2>/dev/null; then
+              if test -r "/usr/share/doc/$p/copyright"; then
+                sha256sum "/usr/share/doc/$p/copyright"
+                grep -m 5 -E '^(License:|Copyright:)' "/usr/share/doc/$p/copyright" || true
+              else echo "LICENSE EVIDENCE MISSING: $p"; fi
+            fi
+          done
+          echo 'Inventory only: vulnerability and license approval require separate review.'
