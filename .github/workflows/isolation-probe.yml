@@ -1,0 +1,30 @@
+name: AC Isolation Probe
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/isolation-probe.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Test Linux network namespace capability
+        shell: bash
+        run: |
+          set -eu
+          command -v unshare
+          python3 -I - <<'PY'
+          import subprocess,sys
+          def run(args):
+              return subprocess.run(args,capture_output=True,text=True,timeout=15)
+          baseline=run([sys.executable,'-I','-c','import socket; print(socket.if_nameindex())'])
+          assert baseline.returncode==0
+          print('BASELINE',baseline.stdout.strip())
+          probe=run(['unshare','--user','--map-root-user','--net',sys.executable,'-I','-c','import socket; print(socket.if_nameindex()); assert all(n=="lo" for _,n in socket.if_nameindex()); s=socket.socket(); s.settimeout(2); result=s.connect_ex(("192.0.2.1",443)); print("CONNECT_RESULT",result); assert result!=0'])
+          print('PROBE',probe.stdout.strip(),probe.stderr.strip())
+          if probe.returncode: raise SystemExit('BLOCKED: namespace unavailable or assertion failed')
+          after=run([sys.executable,'-I','-c','import socket; print(socket.if_nameindex())'])
+          assert after.returncode==0 and after.stdout==baseline.stdout
+          print('PASS: isolated network interfaces and denied test connection; parent unchanged')
+          PY
