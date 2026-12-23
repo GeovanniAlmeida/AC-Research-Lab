@@ -1,0 +1,40 @@
+name: AC Concurrent Recovery Probe
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/recovery-concurrent-probe.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Concurrent synthetic recovery
+        run: |
+          python3 -I - <<'PY'
+          import sqlite3,tempfile,concurrent.futures,threading,pathlib
+          with tempfile.TemporaryDirectory() as d:
+              db=str(pathlib.Path(d)/'state.db')
+              with sqlite3.connect(db) as c:
+                  c.execute('PRAGMA journal_mode=WAL')
+                  c.execute('CREATE TABLE events(id TEXT PRIMARY KEY, value INTEGER NOT NULL)')
+              barrier=threading.Barrier(16,timeout=15)
+              def apply(value, sync=False):
+                  with sqlite3.connect(db,timeout=20) as c:
+                      c.execute('PRAGMA synchronous=FULL')
+                      if sync: barrier.wait()
+                      c.execute('BEGIN IMMEDIATE')
+                      row=c.execute('SELECT value FROM events WHERE id=?',('job-1',)).fetchone()
+                      if row is None:
+                          c.execute('INSERT INTO events VALUES (?,?)',('job-1',value));return 'created'
+                      return 'replay' if row==(value,) else 'conflict'
+              with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+                  results=list(pool.map(lambda _:apply(7,True),range(16)))
+              assert results.count('created')==1 and results.count('replay')==15,results
+              print('PASS 16 concurrent attempts: one creation, 15 replays')
+              assert apply(99)=='conflict'
+              with sqlite3.connect(db) as c:
+                  assert c.execute('SELECT * FROM events').fetchall()==[('job-1',7)]
+                  assert c.execute('PRAGMA integrity_check').fetchone()==('ok',)
+              print('PASS conflicting payload rejected; original preserved; integrity ok')
+          PY
