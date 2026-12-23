@@ -1,0 +1,41 @@
+name: RTK OSS dependency metadata
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+    paths: ['.github/workflows/rtk-oss-metadata.yml']
+permissions: {}
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Resolve pinned source and inspect dependency licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_HOME=$(mktemp -d)
+          d=$(mktemp -d)
+          git -c core.hooksPath=/dev/null clone --no-checkout https://github.com/rtk-ai/rtk.git "$d/rtk"
+          cd "$d/rtk"
+          git -c core.hooksPath=/dev/null checkout --detach a73d9bb7546d175c1fcf2cf3bc9a0dd3e1bd6caa
+          test "$(git rev-parse HEAD)" = a73d9bb7546d175c1fcf2cf3bc9a0dd3e1bd6caa
+          cargo --version
+          cargo metadata --locked --no-default-features --filter-platform x86_64-unknown-linux-gnu --format-version 1 > "$d/meta.json"
+          python3 -I - "$d/meta.json" <<'PY'
+          import json,sys,collections
+          m=json.load(open(sys.argv[1])); p={x['id']:x for x in m['packages']}; nodes={x['id']:x for x in m['resolve']['nodes']}
+          root=next(x['id'] for x in m['packages'] if x['name']=='rtk' and x['source'] is None)
+          seen=set(); todo=[root]
+          while todo:
+              i=todo.pop()
+              if i in seen: continue
+              seen.add(i)
+              for dep in nodes[i]['deps']:
+                  if any(k['kind']!='dev' for k in dep['dep_kinds']): todo.append(dep['pkg'])
+          print('Reachable non-dev packages:',len(seen))
+          for i in sorted(seen):
+              x=p[i]; print(x['name'],x['version'],x.get('license'),x.get('license_file'))
+          print('License expressions:',dict(collections.Counter(p[i].get('license') or 'UNKNOWN' for i in seen)))
+          if any(p[i]['name']=='rtk-engine' or 'BUSL' in (p[i].get('license') or '') for i in seen): raise SystemExit('BLOCK: restricted engine or license in resolved graph')
+          print('Restricted engine absent from inspected graph')
+          PY
