@@ -34,6 +34,26 @@ def main():
         print("Rejected altered signature")
         sig.write_bytes(data)
         verify(pub)
+        # Synthetic trust registry; not a production revocation mechanism.
+        import hashlib
+        def fingerprint(public):
+            return hashlib.sha256(public.read_bytes()).hexdigest()
+        revoked = {fingerprint(pub)}
+        def trusted_verify(public):
+            if fingerprint(public) in revoked:
+                raise ValueError("Revoked key")
+            verify(public)
+        try:
+            trusted_verify(pub)
+        except ValueError:
+            print("Rejected revoked key")
+        else:
+            raise RuntimeError("Revoked key accepted")
+        # Rotate to a separately generated synthetic replacement key.
+        run("pkeyutl","-sign","-rawin","-inkey",wrong,"-in",msg,"-out",sig)
+        trusted_verify(wrongpub)
+        verify(pub,False)
+        print("Synthetic key rotation passed")
         print("Ed25519 synthetic probe passed; no independent custody")
 if __name__ == "__main__":
     main()
