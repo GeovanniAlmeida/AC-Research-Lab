@@ -19,3 +19,10 @@ Scope: synthetic Linux CI only. No production approval.
 Freeze optional cryptographic research. Keep commercial release blocked. Resume application qualification when the laboratory gate is stable. Do not claim global qualification from these results.
 
 Cost constraint: no additional paid resources; public standard runner only. No real customer data or production secrets.
+
+## Reversible integration evidence
+- Exact main workflow blob restored: 94d2dba7a04916416b91091f612d6363d60234f1.
+- Rollback regression passed: https://github.com/GeovanniAlmeida/AC-Research-Lab/actions/runs/51456107776
+- Exact candidate workflow blob reapplied: fbb8243fdfcf8e5e88ca822ccda7601a20726200.
+- Reapplication regression pending: https://github.com/GeovanniAlmeida/AC-Research-Lab/actions/runs/51456264624
+- Main remains unchanged by this experiment. Rollback scope is workflow only, not application data recovery.
