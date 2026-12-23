@@ -1,0 +1,28 @@
+name: AC Token Lab Smoke Test
+on:
+  push:
+    branches: ['experiment/token-lab-smoke']
+permissions: {}
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Validate synthetic workload and expected failure
+        shell: bash
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, platform, time, resource
+          start = time.perf_counter()
+          assert hashlib.sha256(b'abc').hexdigest() == 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+          try:
+              int('invalid')
+          except ValueError:
+              print('Expected failure: PASS')
+          else:
+              raise RuntimeError('Expected failure missing')
+          print('Python:', platform.python_version())
+          print('Elapsed seconds:', time.perf_counter()-start)
+          print('Peak RSS KiB:', resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+          print('Smoke test: PASS')
+          PY
