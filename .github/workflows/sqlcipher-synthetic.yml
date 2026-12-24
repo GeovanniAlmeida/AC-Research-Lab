@@ -170,3 +170,20 @@ jobs:
           assert digest(source)==original
           print('PASS: original rollback target remains intact after failed candidate validation')
           PY
+
+      - name: Dependency provenance and license inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' sqlcipher libsqlcipher1 sqlite3 libsqlite3-0 python3
+          ldd "$(command -v sqlcipher)"
+          for pkg in sqlcipher libsqlcipher1 sqlite3 libsqlite3-0 python3; do
+            f="/usr/share/doc/$pkg/copyright"
+            test -s "$f"
+            echo "LICENSE INVENTORY: $pkg"
+            sha256sum "$f"
+            cat "$f"
+          done
+          sha256sum "$(command -v sqlcipher)"
+          python3 -c "import ctypes.util; print('Native library:',ctypes.util.find_library('sqlcipher'))"
+          echo 'PASS: package versions and copyright notices collected'
