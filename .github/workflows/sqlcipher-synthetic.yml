@@ -96,3 +96,40 @@ jobs:
           assert result.stdout.splitlines() in [['ok','committed-marker','ok'],['committed-marker','ok']],repr(result.stdout)
           print('PASS: committed record preserved, uncommitted record discarded, integrity OK')
           PY
+
+      - name: Python native library interoperability
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          python3 - <<'PY'
+          import ctypes as c, ctypes.util, subprocess
+          lib=c.CDLL(ctypes.util.find_library('sqlcipher'))
+          lib.sqlite3_open.argtypes=[c.c_char_p,c.POINTER(c.c_void_p)]
+          lib.sqlite3_close.argtypes=[c.c_void_p]
+          callback=c.CFUNCTYPE(c.c_int,c.c_void_p,c.c_int,c.POINTER(c.c_char_p),c.POINTER(c.c_char_p))
+          lib.sqlite3_exec.argtypes=[c.c_void_p,c.c_char_p,callback,c.c_void_p,c.c_void_p]
+          lib.sqlite3_key.argtypes=[c.c_void_p,c.c_void_p,c.c_int]
+          def run(key, statements):
+              db=c.c_void_p()
+              assert lib.sqlite3_open(b'python.db',c.byref(db))==0
+              rows=[]
+              @callback
+              def collect(ctx,n,values,names):
+                  rows.append(tuple(values[i] for i in range(n)))
+                  return 0
+              try:
+                  assert lib.sqlite3_key(db,key,len(key))==0
+                  rc=lib.sqlite3_exec(db,statements,collect,None,None)
+                  return rc,rows
+              finally:
+                  assert lib.sqlite3_close(db)==0
+          key=b'python-synthetic-key'
+          rc,rows=run(key,b"PRAGMA cipher_version; CREATE TABLE sample(value TEXT); INSERT INTO sample VALUES('python-marker');")
+          assert rc==0 and rows and rows[0][0].startswith(b'4.'),(rc,rows)
+          assert run(key,b'SELECT value FROM sample;')==(0,[(b'python-marker',)])
+          assert run(b'wrong-key',b'SELECT value FROM sample;')[0]==26
+          out=subprocess.run(['sqlcipher','-batch','-bail','python.db'],input="PRAGMA key='python-synthetic-key';\nSELECT value FROM sample;\n",text=True,capture_output=True,check=True)
+          assert out.stdout.splitlines()[-1]=='python-marker'
+          print('PASS: Python native SQLCipher creation, read, wrong key rejection and CLI interoperability')
+          PY
