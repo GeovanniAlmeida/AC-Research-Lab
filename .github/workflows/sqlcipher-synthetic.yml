@@ -23,7 +23,9 @@ jobs:
           sqlcipher --version
           printf "PRAGMA key='synthetic-test-only';\nCREATE TABLE sample(value TEXT);\nINSERT INTO sample VALUES('synthetic-marker');\n" | sqlcipher -bail synthetic.db
           result=$(printf "PRAGMA key='synthetic-test-only';\nSELECT value FROM sample;\n" | sqlcipher -bail synthetic.db)
-          test "$result" = synthetic-marker
+          printf 'Read output: %s\n' "$result"
+          test "$result" = "$(printf 'ok\nsynthetic-marker')" || test "$result" = synthetic-marker
+          echo "PASS: correct key"
           if printf "PRAGMA key='wrong-test-key';\nSELECT value FROM sample;\n" | sqlcipher -bail synthetic.db; then exit 1; fi
           if sqlite3 -bail synthetic.db 'SELECT value FROM sample;'; then exit 1; fi
           if grep -aFq synthetic-marker synthetic.db; then exit 1; fi
