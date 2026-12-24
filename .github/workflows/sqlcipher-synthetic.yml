@@ -133,3 +133,40 @@ jobs:
           assert out.stdout.splitlines()[-1]=='python-marker'
           print('PASS: Python native SQLCipher creation, read, wrong key rejection and CLI interoperability')
           PY
+
+      - name: Non-destructive synthetic migration and rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          python3 - <<'PY'
+          import sqlite3, subprocess, hashlib, pathlib
+          source=pathlib.Path('source.db')
+          with sqlite3.connect(source) as db:
+              db.execute('CREATE TABLE sample(id INTEGER PRIMARY KEY, value TEXT NOT NULL)')
+              db.executemany('INSERT INTO sample VALUES (?,?)',[(i,f'migration-marker-{i}') for i in range(1,1001)])
+          digest=lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+          original=digest(source)
+          expected=subprocess.check_output(['sqlite3','-batch',str(source),'SELECT id,value FROM sample ORDER BY id;'],text=True)
+          def cipher(sql):
+              return subprocess.run(['sqlcipher','-batch','-bail',str(source)],input=sql,text=True,capture_output=True,check=True)
+          cipher("ATTACH DATABASE 'encrypted.db' AS encrypted KEY 'migration-test-key';\nSELECT sqlcipher_export('encrypted');\nDETACH DATABASE encrypted;\n")
+          def query(key,sql):
+              return subprocess.run(['sqlcipher','-batch','-bail','encrypted.db'],input=f"PRAGMA key='{key}';\n{sql}\n",text=True,capture_output=True)
+          result=query('migration-test-key','SELECT id,value FROM sample ORDER BY id;')
+          assert result.returncode==0
+          assert result.stdout in (expected,'ok\n'+expected)
+          print('PASS: migration preserved 1000 ordered records')
+          assert digest(source)==original
+          print('PASS: original database unchanged')
+          assert b'migration-marker-' not in pathlib.Path('encrypted.db').read_bytes()
+          assert query('wrong-key','SELECT count(*) FROM sample;').returncode!=0
+          print('PASS: migrated database encrypted and wrong key rejected')
+          # Simulate failed candidate validation; keep source as rollback target.
+          assert query('wrong-key','PRAGMA integrity_check;').returncode!=0
+          with sqlite3.connect('file:source.db?mode=ro',uri=True) as db:
+              assert db.execute('SELECT count(*) FROM sample').fetchone()==(1000,)
+              assert db.execute('PRAGMA integrity_check').fetchone()==('ok',)
+          assert digest(source)==original
+          print('PASS: original rollback target remains intact after failed candidate validation')
+          PY
