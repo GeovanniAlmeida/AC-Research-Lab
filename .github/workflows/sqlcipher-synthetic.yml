@@ -56,3 +56,43 @@ jobs:
           echo 'PASS: tampered page rejected'
           test "$(printf "PRAGMA key='new-test-key';\nPRAGMA integrity_check;\n" | db original.db | tail -n 1)" = ok
           echo 'PASS: database integrity'
+
+      - name: Abrupt process interruption and WAL protection
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          python3 - <<'PY'
+          import subprocess, selectors, pathlib
+          p = subprocess.Popen(['sqlcipher','-batch','-bail','crash.db'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+          try:
+              p.stdin.write("PRAGMA key='crash-test-only';\nPRAGMA journal_mode=WAL;\nPRAGMA synchronous=FULL;\nPRAGMA wal_autocheckpoint=0;\nCREATE TABLE sample(value TEXT);\nINSERT INTO sample VALUES('committed-marker');\nBEGIN IMMEDIATE;\nINSERT INTO sample VALUES('uncommitted-marker');\nSELECT 'READY';\n")
+              p.stdin.flush()
+              # Read bytes directly to avoid buffered text/select mismatch.
+              import os, time
+              sel=selectors.DefaultSelector()
+              sel.register(p.stdout,selectors.EVENT_READ)
+              data=b''
+              deadline=time.monotonic()+20
+              while b'READY\n' not in data:
+                  remaining=deadline-time.monotonic()
+                  assert remaining>0 and sel.select(remaining), 'readiness timeout'
+                  chunk=os.read(p.stdout.fileno(),4096)
+                  assert chunk, 'unexpected process exit'
+                  data+=chunk
+              wal=pathlib.Path('crash.db-wal')
+              assert wal.exists() and wal.stat().st_size>32
+              for path in [pathlib.Path('crash.db'),wal]:
+                  raw=path.read_bytes()
+                  assert b'committed-marker' not in raw and b'uncommitted-marker' not in raw
+              print('PASS: synthetic markers absent from database and active WAL')
+              p.kill()
+              p.wait(timeout=10)
+          finally:
+              if p.poll() is None:
+                  p.kill()
+                  p.wait(timeout=10)
+          result=subprocess.run(['sqlcipher','-batch','-bail','crash.db'],input="PRAGMA key='crash-test-only';\nSELECT value FROM sample ORDER BY value;\nPRAGMA integrity_check;\n",text=True,capture_output=True,check=True)
+          assert result.stdout.splitlines() in [['ok','committed-marker','ok'],['committed-marker','ok']],repr(result.stdout)
+          print('PASS: committed record preserved, uncommitted record discarded, integrity OK')
+          PY
