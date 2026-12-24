@@ -30,3 +30,29 @@ jobs:
           if sqlite3 -bail synthetic.db 'SELECT value FROM sample;'; then exit 1; fi
           if grep -aFq synthetic-marker synthetic.db; then exit 1; fi
           echo 'PASS: correct key, wrong key rejection, plain SQLite rejection, marker absent'
+
+      - name: Synthetic recovery and rotation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          db() { sqlcipher -batch -bail "$1"; }
+          read_marker() {
+            printf "PRAGMA key='%s';\nSELECT value FROM sample;\n" "$2" | db "$1"
+          }
+          printf "PRAGMA key='old-test-key';\nCREATE TABLE sample(value TEXT);\nINSERT INTO sample VALUES('recovery-marker');\n" | db original.db
+          cp original.db backup.db
+          cmp original.db backup.db
+          printf "PRAGMA key='old-test-key';\nPRAGMA rekey='new-test-key';\n" | db original.db
+          test "$(read_marker original.db new-test-key | tail -n 1)" = recovery-marker
+          if read_marker original.db old-test-key; then exit 1; fi
+          echo 'PASS: rotation and old key rejection'
+          cp backup.db restored.db
+          test "$(read_marker restored.db old-test-key | tail -n 1)" = recovery-marker
+          echo 'PASS: backup restoration'
+          cp original.db tampered.db
+          python3 -c "from pathlib import Path; p=Path('tampered.db'); b=bytearray(p.read_bytes()); b[100]^=1; p.write_bytes(b)"
+          if read_marker tampered.db new-test-key; then exit 1; fi
+          echo 'PASS: tampered page rejected'
+          test "$(printf "PRAGMA key='new-test-key';\nPRAGMA integrity_check;\n" | db original.db | tail -n 1)" = ok
+          echo 'PASS: database integrity'
