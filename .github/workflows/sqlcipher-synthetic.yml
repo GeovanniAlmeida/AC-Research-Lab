@@ -1,0 +1,30 @@
+name: SQLCipher synthetic smoke test
+on:
+  push:
+    branches: [lab/sqlcipher-synthetic]
+    paths: ['.github/workflows/sqlcipher-synthetic.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Install distribution SQLCipher
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sqlcipher sqlite3
+      - name: Synthetic database smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          trap 'rm -f synthetic.db' EXIT
+          sqlcipher --version
+          printf "PRAGMA key='synthetic-test-only';\nCREATE TABLE sample(value TEXT);\nINSERT INTO sample VALUES('synthetic-marker');\n" | sqlcipher -bail synthetic.db
+          result=$(printf "PRAGMA key='synthetic-test-only';\nSELECT value FROM sample;\n" | sqlcipher -bail synthetic.db)
+          test "$result" = synthetic-marker
+          if printf "PRAGMA key='wrong-test-key';\nSELECT value FROM sample;\n" | sqlcipher -bail synthetic.db; then exit 1; fi
+          if sqlite3 -bail synthetic.db 'SELECT value FROM sample;'; then exit 1; fi
+          if grep -aFq synthetic-marker synthetic.db; then exit 1; fi
+          echo 'PASS: correct key, wrong key rejection, plain SQLite rejection, marker absent'
