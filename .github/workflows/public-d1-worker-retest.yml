@@ -1,0 +1,36 @@
+name: Public D1 worker retest
+on:
+  push:
+    paths:
+      - '.github/workflows/public-d1-worker-retest.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  d1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - run: npm install --ignore-scripts --no-audit --no-fund --save-exact miniflare@3.20250718.2
+      - name: Test worker-side D1 bindings
+        run: |
+          timeout --signal=TERM --kill-after=5s 60s node --input-type=module <<'JS'
+          import {Miniflare} from 'miniflare';
+          import assert from 'node:assert/strict';
+          const script=`export default {async fetch(req,env){
+            if(new URL(req.url).pathname==='/health') return new Response('ok');
+            for(const db of [env.A,env.B]) await db.prepare('CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT)').run();
+            await env.A.prepare('INSERT INTO t VALUES(1, ?)').bind('synthetic').run();
+            const read=await env.A.prepare('SELECT v FROM t WHERE id=1').first('v');
+            const isolated=await env.B.prepare('SELECT count(*) AS n FROM t').first('n');
+            let rejected=false; try {await env.A.batch([env.A.prepare("INSERT INTO t VALUES(2,'rollback')"),env.A.prepare("INSERT INTO t VALUES(1,'duplicate')")]);} catch {rejected=true;}
+            const count=await env.A.prepare('SELECT count(*) AS n FROM t').first('n');
+            return Response.json({read,isolated,rejected,count});
+          }}`;
+          const mf=new Miniflare({host:'127.0.0.1',modules:true,script,d1Databases:{A:'tenant-a',B:'tenant-b'}});
+          try {
+            await mf.ready; console.log('PASS ready');
+            const health=await mf.dispatchFetch('http://localhost/health'); assert.equal(await health.text(),'ok'); console.log('PASS dispatch');
+            const res=await mf.dispatchFetch('http://localhost/test'); assert.equal(res.status,200); assert.deepEqual(await res.json(),{read:'synthetic',isolated:0,rejected:true,count:1}); console.log('PASS worker D1 isolation and rollback');
+          } finally {await mf.dispose();}
+          JS
