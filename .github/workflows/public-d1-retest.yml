@@ -1,0 +1,41 @@
+name: Public D1 retest
+on:
+  push:
+    paths:
+      - '.github/workflows/public-d1-retest.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  d1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Install runtime without lifecycle scripts
+        run: |
+          node --version
+          npm --version
+          npm install --ignore-scripts --no-audit --no-fund --save-exact miniflare@3.20250718.2
+          timeout 15s ./node_modules/.bin/workerd --version
+      - name: D1 isolated checks
+        run: |
+          timeout 90s node --input-type=module <<'JS'
+          import {Miniflare} from 'miniflare';
+          import assert from 'node:assert/strict';
+          console.log('START runtime');
+          const mf=new Miniflare({host:'127.0.0.1',modules:true,script:'export default {fetch(){return new Response("ok")}}',d1Databases:{A:'tenant-a',B:'tenant-b'}});
+          try {
+            await mf.ready; console.log('PASS runtime ready');
+            const a=await mf.getD1Database('A'), b=await mf.getD1Database('B');
+            console.log('PASS bindings');
+            for(const db of [a,b]) await db.prepare('CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT)').run();
+            await a.prepare('INSERT INTO t VALUES(1, ?)').bind('synthetic').run();
+            assert.equal(await a.prepare('SELECT v FROM t WHERE id=1').first('v'),'synthetic');
+            console.log('PASS read');
+            assert.equal(await b.prepare('SELECT count(*) AS n FROM t').first('n'),0);
+            console.log('PASS isolation');
+            await assert.rejects(a.batch([a.prepare("INSERT INTO t VALUES(2,'rollback')"),a.prepare("INSERT INTO t VALUES(1,'duplicate')")]));
+            assert.equal(await a.prepare('SELECT count(*) AS n FROM t').first('n'),1);
+            console.log('PASS rollback');
+          } finally { console.log('START disposal'); await mf.dispose(); console.log('PASS disposal'); }
+          JS
