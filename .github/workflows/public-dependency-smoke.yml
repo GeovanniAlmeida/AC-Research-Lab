@@ -1,0 +1,28 @@
+name: Public dependency smoke test
+on:
+  push:
+    paths:
+      - '.github/workflows/public-dependency-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install public dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y sqlcipher python3-flask
+      - name: Flask smoke test
+        run: |
+          /usr/bin/python3 -c 'from flask import Flask; a=Flask(__name__); a.add_url_rule("/", "index", lambda: "ok"); assert a.test_client().get("/").data == b"ok"'
+      - name: SQLCipher smoke test
+        run: |
+          set -eu
+          db=$(mktemp)
+          trap 'rm -f "$db"' EXIT
+          printf "PRAGMA key='synthetic-test'; CREATE TABLE t(v); INSERT INTO t VALUES(42);\n" | sqlcipher "$db"
+          printf "PRAGMA key='synthetic-test'; SELECT v FROM t;\n" | sqlcipher "$db" | grep -x 42
+          if printf "PRAGMA key='wrong'; SELECT v FROM t;\n" | sqlcipher "$db"; then exit 1; fi
