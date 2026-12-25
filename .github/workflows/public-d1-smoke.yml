@@ -1,0 +1,32 @@
+name: Public D1 smoke test
+on:
+  push:
+    paths:
+      - '.github/workflows/public-d1-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  d1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install isolated runtime
+        run: npm install --no-audit --no-fund --save-exact miniflare@3.20250718.2
+      - name: Test D1 isolation and rollback
+        run: |
+          node --input-type=module <<'JS'
+          import { Miniflare } from 'miniflare';
+          import assert from 'node:assert/strict';
+          const mf = new Miniflare({modules:true,script:'export default {fetch(){return new Response("ok")}}',d1Databases:{A:'tenant-a',B:'tenant-b'}});
+          try {
+            const a=await mf.getD1Database('A'), b=await mf.getD1Database('B');
+            for(const db of [a,b]) await db.prepare('CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT)').run();
+            await a.prepare('INSERT INTO t VALUES(1, ?)').bind('synthetic').run();
+            assert.equal(await a.prepare('SELECT v FROM t WHERE id=1').first('v'),'synthetic');
+            assert.equal(await b.prepare('SELECT count(*) AS n FROM t').first('n'),0);
+            await assert.rejects(a.batch([a.prepare("INSERT INTO t VALUES(2,'rollback')"),a.prepare("INSERT INTO t VALUES(1,'duplicate')")]));
+            assert.equal(await a.prepare('SELECT count(*) AS n FROM t').first('n'),1);
+            console.log('PASS: D1 read, separate bindings, atomic batch rollback');
+          } finally { await mf.dispose(); }
+          JS
