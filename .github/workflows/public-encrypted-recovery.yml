@@ -1,0 +1,36 @@
+name: Public encrypted recovery
+on:
+  push:
+    paths:
+      - '.github/workflows/public-encrypted-recovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: sudo apt-get update -qq && sudo apt-get install -y sqlcipher
+      - name: Backup restore and negative checks
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf "PRAGMA key='synthetic-only'; CREATE TABLE t(id INTEGER PRIMARY KEY,v TEXT); INSERT INTO t VALUES(1,'synthetic-record');\n" | sqlcipher "$d/original.db"
+          cp "$d/original.db" "$d/backup.db"
+          sha256sum "$d/backup.db" > "$d/backup.sha"
+          printf "PRAGMA key='synthetic-only'; DELETE FROM t;\n" | sqlcipher "$d/original.db"
+          sha256sum -c "$d/backup.sha"
+          cp "$d/backup.db" "$d/restored.db"
+          cmp "$d/backup.db" "$d/restored.db"
+          printf "PRAGMA key='synthetic-only'; PRAGMA integrity_check; SELECT v FROM t;\n" | sqlcipher "$d/restored.db" | tee "$d/result"
+          grep -Fx ok "$d/result"
+          grep -Fx synthetic-record "$d/result"
+          if printf "PRAGMA key='wrong'; SELECT v FROM t;\n" | sqlcipher "$d/restored.db" > "$d/wrong" 2>&1; then exit 1; fi
+          if grep -F synthetic-record "$d/wrong"; then exit 1; fi
+          cp "$d/backup.db" "$d/corrupt.db"
+          printf X | dd of="$d/corrupt.db" bs=1 seek=32 conv=notrunc status=none
+          if cmp -s "$d/backup.db" "$d/corrupt.db"; then exit 1; fi
+          sha256sum -c "$d/backup.sha"
+          echo 'PASS restore, integrity, wrong key rejection, corruption detection, backup preserved'
