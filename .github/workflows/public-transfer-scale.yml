@@ -1,0 +1,34 @@
+name: Public transfer scale
+on:
+  push:
+    paths:
+      - '.github/workflows/public-transfer-scale.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065b
+        with:
+          python-version: '3.13'
+      - name: Emit bounded public samples
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          python -m pip download --index-url https://pypi.org/simple --only-binary=:all: --no-deps sqlcipher3==0.6.5
+          python - <<'PY'
+          import pathlib, hashlib, base64
+          p, = pathlib.Path('.').glob('sqlcipher3-*.whl')
+          data=p.read_bytes()
+          assert hashlib.sha256(data).hexdigest()=='117363b0b758be8c585fa91b3e181e2d4727174fad71d877ba45509ab1feb1a8'
+          for size in (16384,65536,262144):
+              sample=data[:size]
+              assert len(sample)==size
+              print(f'AC_HASH {size} {hashlib.sha256(sample).hexdigest()}')
+              for i in range(0,size,768):
+                  print(f'AC_BLOCK {size} {i} {base64.b64encode(sample[i:i+768]).decode()}')
+              print(f'AC_END {size}')
+          PY
