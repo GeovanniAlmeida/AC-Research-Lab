@@ -1,0 +1,86 @@
+name: SQLCipher qualification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/sqlcipher-qualification.yml'
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065b
+        with:
+          python-version: '3.13'
+      - name: Qualify public wheel and synthetic database
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -c 'import sys; assert sys.version_info[:2] == (3,13); print("PASS 1 Python")'
+          python -m venv "$RUNNER_TEMP/ac-sql"
+          source "$RUNNER_TEMP/ac-sql/bin/activate"
+          cd "$RUNNER_TEMP/ac-sql"
+          python -m pip download --index-url https://pypi.org/simple --only-binary=:all: --no-deps sqlcipher3==0.6.5
+          python - <<'PY'
+          import hashlib, pathlib, urllib.request, json
+          p, = pathlib.Path('.').glob('sqlcipher3-*.whl')
+          print('PASS 2 wheel downloaded')
+          with urllib.request.urlopen('https://pypi.org/pypi/sqlcipher3/0.6.5/json', timeout=20) as r:
+              metadata=json.load(r)
+          expected=next(x['digests']['sha256'] for x in metadata['urls'] if x['filename']==p.name)
+          assert hashlib.sha256(p.read_bytes()).hexdigest()==expected
+          print('PASS 3 SHA256', expected)
+          PY
+          python -m pip install --no-index --no-deps ./sqlcipher3-*.whl
+          python - <<'PY'
+          from sqlcipher3 import dbapi2 as db
+          from pathlib import Path
+          import shutil
+          def connect(path, key):
+              c=db.connect(path)
+              c.execute("PRAGMA key = '"+key+"'")
+              return c
+          c=connect('source.db','synthetic-only')
+          v=c.execute('PRAGMA cipher_version').fetchone()
+          assert v and v[0]
+          print('PASS 4 cipher version',v)
+          c.execute('CREATE TABLE sample(value TEXT)')
+          c.execute("INSERT INTO sample VALUES ('synthetic-record')")
+          c.commit(); c.close()
+          raw=Path('source.db').read_bytes()
+          assert not raw.startswith(b'SQLite format 3') and b'synthetic-record' not in raw
+          print('PASS 5 encrypted database')
+          def rejected(path,key):
+              c=connect(path,key)
+              try:
+                  c.execute('SELECT * FROM sample').fetchall()
+              except db.DatabaseError:
+                  return
+              finally:
+                  c.close()
+              raise AssertionError('unexpected readable database')
+          rejected('source.db','wrong-key')
+          print('PASS 6 wrong key')
+          damaged=bytearray(raw); damaged[100]^=1
+          Path('damaged.db').write_bytes(damaged)
+          rejected('damaged.db','synthetic-only')
+          print('PASS 7 tampered page')
+          shutil.copyfile('source.db','backup.db')
+          assert Path('backup.db').read_bytes()==raw
+          print('PASS 8 encrypted backup')
+          shutil.copyfile('backup.db','restored.db')
+          c=connect('restored.db','synthetic-only')
+          c.execute("PRAGMA rekey = 'synthetic-new'")
+          c.close()
+          rejected('restored.db','synthetic-only')
+          c=connect('restored.db','synthetic-new')
+          assert c.execute('SELECT * FROM sample').fetchall()==[('synthetic-record',)]
+          print('PASS 9 restored with new key')
+          assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+          assert c.execute('PRAGMA cipher_integrity_check').fetchall()==[]
+          c.close()
+          assert Path('backup.db').read_bytes()==raw
+          print('PASS 10 integrity and preserved backup')
+          PY
