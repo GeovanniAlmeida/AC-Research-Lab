@@ -1,0 +1,25 @@
+name: Public wheel URL
+on:
+  push:
+    paths:
+      - '.github/workflows/public-wheel-url.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Resolve exact public package
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          with urllib.request.urlopen('https://pypi.org/pypi/sqlcipher3/0.6.5/json', timeout=20) as r:
+              data=json.load(r)
+          item, = [x for x in data['urls'] if x['filename']=='sqlcipher3-0.6.5-cp313-cp313-manylinux_2_28_x86_64.whl']
+          assert item['digests']['sha256']=='117363b0b758be8c585fa91b3e181e2d4727174fad71d877ba45509ab1feb1a8'
+          print('AC_URL='+item['url'])
+          print('AC_SIZE='+str(item['size']))
+          print('AC_SHA256='+item['digests']['sha256'])
+          PY
