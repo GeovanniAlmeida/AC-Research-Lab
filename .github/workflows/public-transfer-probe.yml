@@ -1,0 +1,30 @@
+name: Public transfer probe
+on:
+  push:
+    paths:
+      - '.github/workflows/public-transfer-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065b
+        with:
+          python-version: '3.13'
+      - name: Verify wheel and emit small public sample
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          python -m pip download --index-url https://pypi.org/simple --only-binary=:all: --no-deps sqlcipher3==0.6.5
+          python - <<'PY'
+          import pathlib, hashlib, base64
+          p, = pathlib.Path('.').glob('sqlcipher3-*.whl')
+          data=p.read_bytes()
+          assert hashlib.sha256(data).hexdigest()=='117363b0b758be8c585fa91b3e181e2d4727174fad71d877ba45509ab1feb1a8'
+          sample=data[:256]
+          print('AC_SAMPLE_SHA256='+hashlib.sha256(sample).hexdigest())
+          print('AC_SAMPLE_BASE64='+base64.b64encode(sample).decode())
+          PY
